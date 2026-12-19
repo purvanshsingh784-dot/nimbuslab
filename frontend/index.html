@@ -1,0 +1,54 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>NimbusLab</title>
+<style>
+body{font-family:system-ui,sans-serif;margin:0;background:#f3f6fb;color:#1b2b44}header{background:#1f4e8c;color:#fff;padding:10px 20px;display:flex;gap:16px;align-items:center}
+header span{flex:1;font-weight:600}main{padding:16px 20px;max-width:1200px;margin:auto}.card{background:#fff;border:1px solid #d5deec;border-radius:10px;padding:14px;margin-bottom:16px}
+h3{margin:0 0 10px}input,select,button{padding:7px 10px;margin:3px;border:1px solid #b9c6dc;border-radius:6px;font:inherit}button{background:#1f4e8c;color:#fff;cursor:pointer;border:0}
+button.s{background:#6b7a90;padding:4px 8px}button.d{background:#b3261e;padding:4px 8px}.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(250px,1fr));gap:12px}
+.bar{background:#e4eaf4;border-radius:4px;height:10px;margin:2px 0 8px}.bar i{display:block;height:10px;border-radius:4px;background:#1f4e8c}
+table{width:100%;border-collapse:collapse;font-size:14px}td,th{padding:6px;border-bottom:1px solid #e4eaf4;text-align:left}.err{display:none;background:#fde7e5;color:#8c1d18;padding:10px;border-radius:6px;margin-bottom:12px}
+.Running{color:#1a7f37}.Stopped{color:#9a6700}.Terminated{color:#888}small{color:#667}
+</style></head><body><div id="app"></div>
+<script src="config.js"></script>
+<script>
+let tok=sessionStorage.getItem('t'),me=JSON.parse(sessionStorage.getItem('m')||'null'),cfg,tenants=[],timer;
+const $=s=>document.querySelector(s),esc=s=>String(s??'').replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+async function api(p,m='GET',b){const r=await fetch(API_URL+p,{method:m,headers:{'Content-Type':'application/json',...(tok?{Authorization:'Bearer '+tok}:{})},body:b?JSON.stringify(b):undefined});
+ const d=await r.json().catch(()=>({}));if(r.status===401&&tok){logout();}if(!r.ok)throw new Error(d.error||r.statusText);return d}
+function err(e){const m=$('#msg');m.textContent=e.message||e;m.style.display='block';setTimeout(()=>m.style.display='none',8000)}
+function loginView(){$('#app').innerHTML=`<div class=card style="max-width:340px;margin:80px auto"><h2>NimbusLab</h2><small>Mini IaaS console</small><br>
+<input id=u placeholder=Username><br><input id=p type=password placeholder=Password onkeydown="if(event.key=='Enter')login()"><br><button onclick=login()>Log in</button><div id=msg class=err style="margin-top:10px"></div></div>`}
+async function login(){try{const d=await api('/api/login','POST',{username:$('#u').value,password:$('#p').value});tok=d.token;me=d.user;
+ sessionStorage.setItem('t',tok);sessionStorage.setItem('m',JSON.stringify(me));start()}catch(e){err(e)}}
+function logout(){tok=null;me=null;sessionStorage.clear();clearInterval(timer);loginView()}
+const adm=()=>me.role==='admin';
+async function start(){try{cfg=await api('/api/config')}catch(e){return loginView()}
+ $('#app').innerHTML=`<header><span>NimbusLab</span><small style="color:#cfe0f7">${esc(me.name)} (${me.role})</small>
+ ${adm()?`<select id=pol onchange="setPolicy(this.value)" title="Placement policy"><option>best-fit</option><option>first-fit</option></select>`:''}<button class=s onclick=logout()>Log out</button></header>
+ <main><div id=msg class=err></div><div class=card><h3>Hosts <small>(${cfg.params.cores} cores = ${cfg.params.vcpu_cap} vCPU, ${cfg.params.ram_gb} GB RAM each)</small></h3><div id=hosts class=grid></div></div>
+ <div class=card><h3>Create VM</h3>${adm()?'<select id=nt></select>':''}<input id=nn placeholder="VM name"><input id=nc type=number min=1 placeholder=vCPU style="width:80px"><input id=nr type=number min=1 placeholder="RAM GB" style="width:90px">
+ <select id=ni>${cfg.images.map(i=>`<option>${esc(i)}</option>`).join('')}</select><button onclick=createVm()>Create</button></div>
+ <div class=card><h3>Virtual machines</h3><div style="overflow-x:auto"><table id=vms></table></div></div>
+ <div class=card><h3>Bill <small>(per Running period, ₹${cfg.params.rate_vcpu_hour}/vCPU-h + ₹${cfg.params.rate_gb_hour}/GB-h)</small></h3><div id=bills></div></div>
+ ${adm()?`<div class=card><h3>Add tenant</h3><input id=tn placeholder=Name><input id=tp placeholder=Password><button onclick=addTenant()>Add</button></div>`:''}
+ <div class=card><h3>Event log</h3><div style="overflow-x:auto"><table id=ev></table></div></div></main>`;
+ refresh();clearInterval(timer);timer=setInterval(refresh,15000)}
+async function refresh(){try{
+ const [h,v,e]=await Promise.all([api('/api/hosts'),api('/api/vms'),api('/api/events')]);
+ if(adm()){tenants=await api('/api/tenants');const s=$('#nt');if(s&&!s.options.length)s.innerHTML=tenants.map(t=>`<option value=${t.id}>${esc(t.name)}</option>`).join('');$('#pol').value=h.policy}
+ $('#hosts').innerHTML=h.hosts.map(x=>`<div class=card style="margin:0"><b>${x.name}</b> <small>${x.running_vms} running</small>
+  <div>vCPU ${x.used.vcpu}/${x.virtual.vcpu} <small>(free ${x.free.vcpu})</small></div><div class=bar><i style="width:${x.used.vcpu/x.virtual.vcpu*100}%"></i></div>
+  <div>RAM ${x.used.ram_gb}/${x.virtual.ram_gb} GB <small>(free ${x.free.ram_gb})</small></div><div class=bar><i style="width:${x.used.ram_gb/x.virtual.ram_gb*100}%"></i></div></div>`).join('');
+ $('#vms').innerHTML='<tr><th>ID<th>Name<th>Tenant<th>Spec<th>Image<th>State<th>Host<th>Actions</tr>'+v.map(m=>`<tr><td>${m.id}<td>${esc(m.name)}<td>${esc(m.tenant)}<td>${m.vcpu} vCPU / ${m.ram} GB<td>${esc(m.image)}
+  <td class=${m.state}>${m.state}<td>${m.state==='Terminated'?'-':'host-'+m.host_id}<td>${m.state==='Running'?`<button class=s onclick="act(${m.id},'stop')">Stop</button>`:''}${m.state==='Stopped'?`<button class=s onclick="act(${m.id},'start')">Start</button>`:''}
+  ${adm()&&m.state==='Running'?`<select id=mh${m.id}>${h.hosts.filter(x=>x.id!==m.host_id).map(x=>`<option value=${x.id}>${x.name}</option>`).join('')}</select><button class=s onclick="act(${m.id},'migrate',+$('#mh${m.id}').value)">Migrate</button>`:''}
+  ${m.state!=='Terminated'?`<button class=d onclick="if(confirm('Terminate VM?'))act(${m.id},'terminate')">Terminate</button>`:''}</tr>`).join('');
+ $('#ev').innerHTML='<tr><th>Time<th>VM<th>Tenant<th>Event<th>Detail</tr>'+e.map(x=>`<tr><td>${new Date(x.ts).toLocaleString()}<td>${esc(x.vm)}<td>${esc(x.tenant)}<td>${x.type}<td>${esc(x.detail||'')}</tr>`).join('');
+ const ids=adm()?tenants.map(t=>[t.id,t.name]):[[me.id,me.name]];let out='';
+ for(const [id,n] of ids){const b=await api(`/api/tenants/${id}/bill`);out+=`<p><b>${esc(n)}</b>: ₹${b.total.toFixed(4)}</p>`+(b.vms.length?`<table><tr><th>VM<th>Running hours<th>vCPU cost<th>RAM cost<th>Total</tr>${b.vms.map(x=>`<tr><td>${esc(x.vm)}${x.running?' (running)':''}<td>${x.hours}<td>₹${x.cpu_cost}<td>₹${x.ram_cost}<td>₹${x.cost}</tr>`).join('')}</table>`:'<small>No usage yet</small>')}
+ $('#bills').innerHTML=out}catch(e){err(e)}}
+async function createVm(){try{await api('/api/vms','POST',{name:$('#nn').value,vcpu:parseInt($('#nc').value),ram:parseInt($('#nr').value),image:$('#ni').value,tenant_id:adm()?+$('#nt').value:undefined});$('#nn').value='';refresh()}catch(e){err(e)}}
+async function act(id,action,host_id){try{await api('/api/vms/'+id,'PATCH',{action,host_id});}catch(e){err(e)}refresh()}
+async function setPolicy(p){try{await api('/api/policy','PUT',{policy:p})}catch(e){err(e)}}
+async function addTenant(){try{await api('/api/tenants','POST',{name:$('#tn').value,password:$('#tp').value});$('#tn').value=$('#tp').value='';const s=$('#nt');if(s)s.innerHTML='';refresh()}catch(e){err(e)}}
+tok?start():loginView();
+</script></body></html>
