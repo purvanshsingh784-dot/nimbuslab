@@ -70,7 +70,7 @@ All routes except `/health` and `/api/login` need the header `Authorization: Bea
 - Live demo: https://nimbuslab-frontend-zeta.vercel.app
 - Health check: https://nimbuslab-api-vr5q.onrender.com/health
 - GitHub: https://github.com/purvanshsingh784-dot/nimbuslab
-- Demo video: YOUR VIDEO LINK
+- Demo video: https://drive.google.com/file/d/1ER7t98QPgynECfjtMw4gnJcDbTOcpPt0/view?usp=drive_link
 
 # 8. Declaration
 This is my own individual work, done within the 48 hours, and I can explain every part. AI tools used: Claude (Anthropic), used to generate the initial project code, which I then tested, deployed and reviewed.
